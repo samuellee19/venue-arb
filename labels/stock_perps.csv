@@ -51,6 +51,7 @@ xyz:MRVL,schwab,MRVL,NASDAQ,USD,Marvell Technology,equity
 xyz:MSFT,schwab,MSFT,NASDAQ,USD,Microsoft,equity
 xyz:MSTR,schwab,MSTR,NASDAQ,USD,Strategy,equity
 xyz:MU,schwab,MU,NASDAQ,USD,Micron Technology,equity
+xyz:MUU,schwab,MUU,NASDAQ,USD,Direxion Daily MU Bull 2X,equity
 xyz:NBIS,schwab,NBIS,NASDAQ,USD,Nebius Group,equity
 xyz:NCLD,schwab,NCLD,NASDAQ,USD,Roundhill Neocloud ETF,equity
 xyz:NET,schwab,NET,NYSE,USD,Cloudflare,equity
