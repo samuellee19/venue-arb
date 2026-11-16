@@ -41,8 +41,9 @@ QUOTES = {s: Quote(s, 99.8, 100.2, 100.0, 200.0, None, NOW - timedelta(seconds=3
 
 
 def fresh():
-    return {"books": [], "ctx": [], "refs": []}, {"books": [0, 0, 0], "ctx": [0, 0, 0], "refs": [0, 0, 0],
-                                                  "schwab_auth": 0, "schwab_fetch_errors": 0, "unlabeled": []}
+    return {"books": [], "ctx": [], "refs": [], "crypto": []}, {"books": [0, 0, 0], "ctx": [0, 0, 0], "refs": [0, 0, 0],
+                                                                "crypto": [0, 0, 0], "schwab_auth": 0,
+                                                                "schwab_fetch_errors": 0, "unlabeled": []}
 
 
 def test_tick_fills_three_buffers_and_quotes_once():
@@ -151,8 +152,9 @@ def test_flush_loads_each_table_and_resets_stats():
     out = cp.flush(buf, lambda key: (lambda rows: loaded.setdefault(key, rows)), recorded.extend, list, FAKE_CHECKS,
                    stats, NOW - timedelta(days=1), NOW)
     assert {k: len(v) for k, v in loaded.items()} == {"books": 6, "ctx": 3, "refs": 2}
-    assert {r.target for r in out if r.check == "expect_rows"} == {f"{t}:{k}" for k, t in cp.TABLES.items()}
-    assert recorded == out and buf == {"books": [], "ctx": [], "refs": []}
+    assert {r.target for r in out if r.check == "expect_rows"} == {f"{t}:{k}" for k, t in cp.TABLES.items()
+                                                                   if k != "crypto"}  # not tried this tick
+    assert recorded == out and buf == {"books": [], "ctx": [], "refs": [], "crypto": []}
     assert stats["books"] == [0, 0, 0] and stats["schwab_auth"] == 0
 
 
@@ -212,3 +214,21 @@ def test_token_check_pushes_two_days_ahead():
     assert not r.passed and r.severity == "error" and r.threshold == 48
     missing = {r.check: r for r in cp.flush_results(FAKE_CHECKS, {"schwab_auth": 0, "schwab_fetch_errors": 0, "unlabeled": []}, None, NOW)}
     assert missing["schwab_auth"].severity == "error"
+
+
+def test_crypto_snapshot_keeps_live_perps_and_counts_a_failure():
+    """This test would catch a delisted coin in the open-interest record, or a failed main-venue call stopping the tick."""
+    buf, stats = fresh()
+    cp.snapshot_crypto(lambda: [ctx("BTC"), ctx("ETH"), ctx("OLDCOIN", delisted=True)], buf, stats, NOW)
+    assert [r["symbol"] for r in buf["crypto"]] == ["BTC", "ETH"] and buf["crypto"][0]["open_interest"] == 10.0
+    assert set(buf["crypto"][0]) == set(cp.CONTRACTS["crypto"])
+
+    def down():
+        raise TimeoutError
+
+    cp.snapshot_crypto(down, buf, stats, NOW)
+    assert stats["crypto"] == [2, 1, 0] and len(buf["crypto"]) == 2
+    loaded = {}
+    cp.flush(buf, lambda key: (lambda rows: loaded.setdefault(key, rows)), lambda r: None, list, FAKE_CHECKS, stats,
+             NOW - timedelta(days=1), NOW)
+    assert len(loaded["crypto"]) == 2 and buf["crypto"] == []

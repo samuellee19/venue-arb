@@ -23,16 +23,25 @@ from venue_arb.sources.hyperliquid import PerpCtx, catalog, label_or_none
 log = logging.getLogger("venue_arb.collect_perps")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 PIPELINE = f"{PIPELINE_PREFIX}_perps"
-TABLES = {"books": "venue_arb.stock_perp_books", "ctx": "venue_arb.stock_perp_ctx", "refs": "venue_arb.stock_perp_refs"}
+TABLES = {"books": "venue_arb.stock_perp_books", "ctx": "venue_arb.stock_perp_ctx", "refs": "venue_arb.stock_perp_refs",
+          "crypto": "venue_arb.crypto_perp_ctx"}
+# The main venue's crypto perps (BTC, ETH, ...), contexts only, every CRYPTO_EVERY ticks: Hyperliquid keeps no public
+# open-interest history, so this is the forward record the parked OI-crowding signal needs (docs/deferred.md in
+# terminal; two years before a test). ponytail: 5-minute snapshots; a weekly signal needs no finer.
+CRYPTO_EVERY = 5
 CONTRACTS = {
     "books": {"ts": "datetime", "symbol": "str", "side": "str", "level": "int", "price": "float", "size": "float"},
     "ctx": {"ts": "datetime", "symbol": "str", "mark": "float", "oracle": "float", "mid": "float",
             "funding_h": "float", "premium": "float", "open_interest": "float", "day_volume_usd": "float",
             "growth_mode": "int"},
+    "crypto": {"ts": "datetime", "symbol": "str", "mark": "float", "oracle": "float", "mid": "float",
+               "funding_h": "float", "premium": "float", "open_interest": "float", "day_volume_usd": "float",
+               "growth_mode": "int"},
     "refs": {"ts": "datetime", "symbol": "str", "ref_kind": "str", "ref_symbol": "str", "bid": "float",
              "ask": "float", "bid_size": "float", "ask_size": "float", "last": "float", "quote_time": "datetime"},
 }
-NULLABLE = {"books": frozenset(), "ctx": frozenset({"mid", "premium"}), "refs": frozenset({"last"})}
+NULLABLE = {"books": frozenset(), "ctx": frozenset({"mid", "premium"}), "refs": frozenset({"last"}),
+            "crypto": frozenset({"mid", "premium"})}
 ALERT_TOKEN_LEFT = timedelta(hours=48)  # error severity: the platform alerter pushes it to Telegram; two days to run the login
 
 
@@ -50,6 +59,16 @@ def _ctx_row(c: PerpCtx, now: datetime) -> dict:
     return {"ts": now, "symbol": c.symbol, "mark": c.mark, "oracle": c.oracle, "mid": c.mid, "funding_h": c.funding_h,
             "premium": c.premium, "open_interest": c.open_interest, "day_volume_usd": c.day_volume_usd,
             "growth_mode": int(c.growth_mode)}
+
+
+def snapshot_crypto(fetch, buf: dict[str, list[dict]], stats: dict, now: datetime) -> None:
+    """The main venue's live perps into buf["crypto"]; a failed call is counted and logged, never raised."""
+    stats["crypto"][0] += 1
+    try:
+        buf["crypto"] += [_ctx_row(c, now) for c in fetch() if not c.delisted]
+    except Exception as e:  # noqa: BLE001 — the crypto record must not cost the stock-perp tick
+        stats["crypto"][1] += 1
+        log.warning("crypto contexts fetch failed error=%s", type(e).__name__)
 
 
 def _snapshot_refs(perps, labels, quotes, buf, stats, now) -> None:
@@ -211,6 +230,8 @@ def run_forever(interval_s: int = SNAPSHOT_INTERVAL_S, flush_every: int = 5) -> 
             n += 1
             perps = tick(perps, labels, fetch_ctxs, partial(hyperliquid.fetch_book, post=post), quotes, buf, stats,
                          datetime.now(UTC))
+            if n % CRYPTO_EVERY == 1:
+                snapshot_crypto(partial(hyperliquid.fetch_ctxs, post, ""), buf, stats, datetime.now(UTC))
             cycles.append(time.monotonic() - started)
             if n % flush_every == 0:
                 with obs.run("venue-arb.perps"):

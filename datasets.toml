@@ -163,6 +163,29 @@ open_interest = "Float64"
 day_volume_usd = "Float64"
 growth_mode = "UInt8"
 
+[datasets."venue_arb.crypto_perp_ctx"]
+engine = "clickhouse"
+producer = "venue-arb.perps"
+consumers = []
+description = "Main-venue Hyperliquid crypto perp contexts every 5 minutes (mark, oracle, funding, open interest, day volume): the open-interest record for the parked OI-crowding signal"
+timestamp = "ts"
+cadence = "5m"
+freshness = "30m"
+volume_window = "1h"
+volume_floor = 100
+runbook = "../../../docs/runbooks/venue-arb.md#venue-arbperps"
+[datasets."venue_arb.crypto_perp_ctx".columns]
+ts = "DateTime64(3, 'UTC')"
+symbol = "LowCardinality(String)"
+mark = "Float64"
+oracle = "Float64"
+mid = "Nullable(Float64)"
+funding_h = "Float64"
+premium = "Nullable(Float64)"
+open_interest = "Float64"
+day_volume_usd = "Float64"
+growth_mode = "UInt8"
+
 [datasets."venue_arb.stock_perp_refs"]
 engine = "clickhouse"
 producer = "venue-arb.perps"
