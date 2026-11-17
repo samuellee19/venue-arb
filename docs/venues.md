@@ -265,7 +265,7 @@ verdict (spec §5).
      and shows a connection error; that is expected. Paste the full URL back at the prompt (the code is URL-encoded in
      the URL and the CLI decodes it before the exchange).
   3. The CLI writes `SCHWAB_REFRESH_TOKEN` and `SCHWAB_REFRESH_ISSUED_AT` with `bws secret create|edit` and restarts
-     `venue-arb-perps` (`--no-restart` skips that). It prints secret names and the restart result, never values.
+     `venue-arb-perps` and `terminal-stream` (`--no-restart` skips that). It prints secret names and the restart result, never values.
 - Personal-use terms: read on 2026-10-23, see "Terms record (2026-10-23)". Schwab data is licensed for the developer's
   own use, so quotes and anything derived from them stay on the OptiPlex.
 

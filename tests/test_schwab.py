@@ -118,6 +118,7 @@ def test_login_cli_edits_existing_secret_and_restarts(monkeypatch, capsys):
     schwab.main(["login"], stdin=io.StringIO("https://127.0.0.1/?code=c\n"), env={"SCHWAB_CLIENT_ID": "id", "SCHWAB_CLIENT_SECRET": "s", "BWS_PROJECT_ID": "p", "BWS_ACCESS_TOKEN": "w"})
     assert ["bws", "secret", "edit", "id-1", "--value", "SECRETVALUE"] in ran
     assert ["systemctl", "--user", "restart", "venue-arb-perps"] in ran
+    assert ["systemctl", "--user", "restart", "terminal-stream"] in ran
     assert "SECRETVALUE" not in capsys.readouterr().out
 
 

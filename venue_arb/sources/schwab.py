@@ -24,7 +24,8 @@ ACCESS_TTL_S = 1800
 QUOTE_BATCH = 100  # symbols per `quotes` call
 CALLS_PER_MIN = 120
 REDIRECT_URI = "https://127.0.0.1"
-SERVICE = "venue-arb-perps"
+# services that read SCHWAB_REFRESH_TOKEN only at startup: the box's perps collector and terminal price stream
+SERVICES = ("venue-arb-perps", "terminal-stream")
 
 
 class SchwabAuthError(RuntimeError):
@@ -134,7 +135,7 @@ def _write_secrets(values: dict[str, str], env) -> None:
 def main(argv=None, stdin=sys.stdin, env=os.environ) -> int:
     p = argparse.ArgumentParser(prog="python -m venue_arb.sources.schwab")
     p.add_argument("command", choices=["login"])
-    p.add_argument("--no-restart", action="store_true", help=f"skip `systemctl --user restart {SERVICE}`")
+    p.add_argument("--no-restart", action="store_true", help=f"skip `systemctl --user restart {' '.join(SERVICES)}`")
     args = p.parse_args(argv)
     # the `secrets` wrapper strips BWS_ACCESS_TOKEN (its token is read-only) but passes BWS_WRITE_TOKEN through
     token = env.get("BWS_WRITE_TOKEN") or env.get("BWS_ACCESS_TOKEN")
@@ -154,8 +155,9 @@ def main(argv=None, stdin=sys.stdin, env=os.environ) -> int:
         print(f"login failed: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     if not args.no_restart:
-        r = subprocess.run(["systemctl", "--user", "restart", SERVICE], check=False)
-        print(f"restart {SERVICE}: {'ok' if r.returncode == 0 else f'failed (exit {r.returncode})'}")
+        for service in SERVICES:
+            r = subprocess.run(["systemctl", "--user", "restart", service], check=False)
+            print(f"restart {service}: {'ok' if r.returncode == 0 else f'failed (exit {r.returncode})'}")
     return 0
 
 
