@@ -639,7 +639,8 @@ def test_excluded_labelled_symbol_reaches_no_public_path(monkeypatch, tmp_path):
     # every stock_perp_edges query gets the list as a server-side parameter
     pre = sorted(s for s, lb in hyperliquid.load_labels().items() if lb.kind == "pre_ipo")
     assert pre
-    want = sorted({"xyz:GOLD", "xyz:NVDA", *pre})
+    other_dex = [s for s in hyperliquid.load_labels() if hyperliquid.dex_of(s) != hyperliquid.DEX]
+    want = sorted({"xyz:GOLD", "xyz:NVDA", *pre, *other_dex})
     assert publish.hidden() == want
     publish.write_history_hour(ch, tmp_path, datetime(2026, 10, 20, 15, tzinfo=UTC))
     [hour] = [p for s, p in ch_log if s == publish.STOCK_PERP_HOUR_SQL]

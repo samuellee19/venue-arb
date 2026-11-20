@@ -153,8 +153,8 @@ def test_flush_loads_each_table_and_resets_stats():
                    stats, NOW - timedelta(days=1), NOW)
     assert {k: len(v) for k, v in loaded.items()} == {"books": 6, "ctx": 3, "refs": 2}
     assert {r.target for r in out if r.check == "expect_rows"} == {f"{t}:{k}" for k, t in cp.TABLES.items()
-                                                                   if k != "crypto"}  # not tried this tick
-    assert recorded == out and buf == {"books": [], "ctx": [], "refs": [], "crypto": []}
+                                                                   if k not in ("crypto", "macro")}  # not tried this tick
+    assert recorded == out and buf == {"books": [], "ctx": [], "refs": [], "crypto": [], "macro": []}
     assert stats["books"] == [0, 0, 0] and stats["schwab_auth"] == 0
 
 

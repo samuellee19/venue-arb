@@ -1,6 +1,6 @@
 -- trade.xyz's index, FX and commodity perps (labels/stock_perps_excluded.txt, live ones only) every 60 s
 -- (venue-arb.perps): contexts only, no books, no basis (no stock reference). Same columns as stock_perp_ctx; no TTL,
--- like crypto_perp_ctx, since the terminal reads overnight and weekend marks from it (about 1.6 MB a day).
+-- like crypto_perp_ctx, since the terminal reads overnight and weekend marks from it (about 0.9 MB a day).
 CREATE TABLE IF NOT EXISTS venue_arb.macro_perp_ctx (
     ts DateTime64(3, 'UTC'),
     symbol LowCardinality(String),

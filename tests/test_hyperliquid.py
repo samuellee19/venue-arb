@@ -63,8 +63,8 @@ def test_labels_cover_every_equity_and_catalog_flags_unlabelled(fx):
     assert labels["xyz:SKHX"].ref_kind == "none" and labels["xyz:SKHX"].exchange == "KRX"
     assert "xyz:GOLD" not in labels and labels["xyz:ANT"].kind == "pre_ipo"  # commodities out of scope; pre-IPO names are labeled, not scored
     assert len(labels) >= 100 and all(hl.dex_of(k) for k in labels)
-    # equities live on trade.xyz only; another deployer's label is a privately collected pre-IPO contract
-    assert all(hl.dex_of(k) == hl.DEX or lb.kind == "pre_ipo" for k, lb in labels.items())
+    # another deployer's label is collected privately: a pre-IPO contract, or an Entropy (io) equity perp
+    assert all(hl.dex_of(k) == hl.DEX or lb.kind == "pre_ipo" or hl.dex_of(k) == "io" for k, lb in labels.items())
     assert all(lb.ref_kind != "schwab" or lb.ref_symbol for lb in labels.values())
     assert "xyz:GOLD" in hl.load_excluded()
     kept, unlabeled = hl.catalog(hl.fetch_ctxs(post=lambda body: fx["meta_ctxs"]), labels, hl.load_excluded())
