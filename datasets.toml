@@ -209,6 +209,29 @@ open_interest = "Float64"
 day_volume_usd = "Float64"
 growth_mode = "UInt8"
 
+[datasets."venue_arb.cex_perp_ctx"]
+engine = "clickhouse"
+producer = "venue-arb.cex_perps"
+consumers = []   # owner-only: read by hand (python -m venue_arb.cex_perps), never published
+description = "Owner-only OKX and Deribit perp contexts for Hyperliquid main-dex coins, with the same-tick Hyperliquid row, every 5 minutes (USD per HL coin unit)"
+timestamp = "ts"
+cadence = "5m"
+freshness = "30m"
+volume_window = "1h"
+volume_floor = 1000   # about 400 rows a tick, 12 ticks an hour
+partition = "venue"
+partitions = ["okx", "deribit", "hyperliquid"]
+runbook = "../../../docs/runbooks/venue-arb.md#venue-arbcex_perps"
+[datasets."venue_arb.cex_perp_ctx".columns]  # read by other code; obs.audit check schema:venue_arb.cex_perp_ctx
+ts = "DateTime64(3, 'UTC')"
+venue = "LowCardinality(String)"
+symbol = "LowCardinality(String)"
+coin = "LowCardinality(String)"
+mark = "Float64"
+index_px = "Nullable(Float64)"
+mid = "Nullable(Float64)"
+funding_h = "Nullable(Float64)"
+
 [datasets."venue_arb.stock_perp_refs"]
 engine = "clickhouse"
 producer = "venue-arb.perps"

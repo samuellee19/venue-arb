@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 FLOWS = {"catalog": "catalog_flow", "match": "match_flow", "basis": "basis_flow", "score": "score_flow",
-         "ladder_score": "ladder_score_flow", "screened": "screened_flow"}
+         "ladder_score": "ladder_score_flow", "screened": "screened_flow", "cex_perps": "cex_perps_flow"}
 SCHEDULES = Path.home() / "platform/obs/schedules.toml"
 
 @pytest.mark.parametrize("mod", FLOWS)

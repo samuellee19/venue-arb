@@ -6,6 +6,7 @@ from prefect import serve
 
 from venue_arb.flows.basis import basis_flow
 from venue_arb.flows.catalog import catalog_flow
+from venue_arb.flows.cex_perps import cex_perps_flow
 from venue_arb.flows.ladder_score import ladder_score_flow
 from venue_arb.flows.match import match_flow
 from venue_arb.flows.score import score_flow
@@ -24,6 +25,8 @@ if __name__ == "__main__":
         score_flow.to_deployment("score", cron="40 * * * *", concurrency_limit=1),
         ladder_score_flow.to_deployment("ladder_score", cron="50 * * * *", concurrency_limit=1),
         stock_perp_score_flow.to_deployment("stock_perp_score", cron="55 * * * *", concurrency_limit=1),
+        # owner-only OKX and Deribit perps beside Hyperliquid (venue_arb/cex_perps.py)
+        cex_perps_flow.to_deployment("cex_perps", cron="*/5 * * * *", concurrency_limit=1),
         # Monday 14:00 UTC: the last 4 days of candles, an hour before the weekend flow that falls back on them
         stock_perp_candles_flow.to_deployment("stock_perp_candles", cron="0 14 * * 1", concurrency_limit=1),
         # Monday 15:00 UTC is 10:00 or 11:00 New York, after the regular open has printed
