@@ -743,6 +743,8 @@ def test_hidden_adds_pre_ipo_labels(monkeypatch):
     monkeypatch.setattr(hyperliquid, "load_excluded", lambda: {"xyz:GOLD"})
     assert {"xyz:GOLD", pre} <= set(publish.hidden())
     assert publish.excluded() == ["xyz:GOLD"]  # the collector's list is unchanged
+    assert "io:NVDA" in labels and "io:NVDA" in publish.hidden()  # another deployer: private, never public
+    assert "xyz:NVDA" not in publish.hidden()
 
 
 def _hour_rows(hour, keys, edge):

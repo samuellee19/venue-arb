@@ -13,6 +13,7 @@
 | `venue_arb.stock_perp_candles` | clickhouse | `venue-arb.stock_perp_candles` | `venue-arb.stock_perp_weekend` | 168h | 192h | 1 | Hourly candles and funding per stock perp: the last 4 days every Monday (so Monday to Thursday is not covered), 60 days at deploy from stock_perp_backfill | `docs/runbooks/venue-arb.md#venue-arbstock_perp_candles` |
 | `venue_arb.stock_perp_ctx` | clickhouse | `venue-arb.perps` | `venue-arb-publish`, `venue-arb.stock_perp_oracle_check`, `venue-arb.stock_perp_score`, `venue-arb.stock_perp_weekend` | 1m | 20m | 100 | Per-perp context each snapshot: mark, oracle, mid, funding, premium, open interest, day volume | `docs/runbooks/venue-arb.md#venue-arbperps` |
 | `venue_arb.crypto_perp_ctx` | clickhouse | `venue-arb.perps` |  | 5m | 30m | 100 | Main-venue Hyperliquid crypto perp contexts every 5 minutes (mark, oracle, funding, open interest, day volume): the open-interest record for the parked OI-crowding signal | `docs/runbooks/venue-arb.md#venue-arbperps` |
+| `venue_arb.macro_perp_ctx` | clickhouse | `venue-arb.perps` | `terminal-api`, `terminal.brief` | 1m | 20m | 100 | trade.xyz index, FX and commodity perp contexts each snapshot (mark, oracle, funding, open interest, day volume), the excluded names with no stock reference: the terminal's overnight and weekend macro marks | `docs/runbooks/venue-arb.md#venue-arbperps` |
 | `venue_arb.stock_perp_refs` | clickhouse | `venue-arb.perps` | `venue-arb.stock_perp_oracle_check`, `venue-arb.stock_perp_score` | 1m | 20m | 100 | Stock reference quotes (Schwab) for perps with a stock leg, each snapshot; daily opens from the backfill | `docs/runbooks/venue-arb.md#venue-arbperps` |
 | `venue_arb.stock_perp_edges` | clickhouse | `venue-arb.stock_perp_score` | `venue-arb-publish` | 1h | 2h | 1 | Perp vs stock basis net of fees, spread, funding and borrow, per symbol, direction and snapshot | `docs/runbooks/venue-arb.md#venue-arbstock_perp_score` |
 | `venue_arb.stock_perp_oracle_check` | clickhouse | `venue-arb.stock_perp_oracle_check` | `venue-arb-publish` | 24h | 120h | 0 | Daily oracle vs stock quote deviation per symbol and session segment (weekday evenings, for that trading day) | `docs/runbooks/venue-arb.md#venue-arbstock_perp_oracle_check` |
@@ -36,6 +37,7 @@ Columns other code reads (checked hourly by obs.audit, check `schema:<table>`):
 - `venue_arb.stock_perp_books`: `ts` DateTime64(3, 'UTC'), `symbol` LowCardinality(String), `side` LowCardinality(String), `level` UInt8, `price` Float64, `size` Float64
 - `venue_arb.stock_perp_ctx`: `ts` DateTime64(3, 'UTC'), `symbol` LowCardinality(String), `mark` Float64, `oracle` Float64, `mid` Nullable(Float64), `funding_h` Float64, `premium` Nullable(Float64), `open_interest` Float64, `day_volume_usd` Float64, `growth_mode` UInt8
 - `venue_arb.crypto_perp_ctx`: `ts` DateTime64(3, 'UTC'), `symbol` LowCardinality(String), `mark` Float64, `oracle` Float64, `mid` Nullable(Float64), `funding_h` Float64, `premium` Nullable(Float64), `open_interest` Float64, `day_volume_usd` Float64, `growth_mode` UInt8
+- `venue_arb.macro_perp_ctx`: `ts` DateTime64(3, 'UTC'), `symbol` LowCardinality(String), `mark` Float64, `oracle` Float64, `mid` Nullable(Float64), `funding_h` Float64, `premium` Nullable(Float64), `open_interest` Float64, `day_volume_usd` Float64, `growth_mode` UInt8
 - `venue_arb.stock_perp_edges`: `ts` DateTime64(3, 'UTC'), `symbol` LowCardinality(String), `direction` LowCardinality(String), `net_bps` Float64, `basis_bps` Float64, `capacity_usd` Float64, `capacity_contracts` Float64, `funding_bps` Float64, `borrow_bps` Float64, `mode` LowCardinality(String), `session` LowCardinality(String)
 - `venue_arb.listings`: `venue` text, `market_id` text, `version` text, `category` text, `title` text, `resolution_source` text, `close_time` timestamp with time zone, `first_seen` timestamp with time zone, `last_seen` timestamp with time zone, `event_id` text, `yes_label` text, `yes_token` text, `raw` jsonb
 - `venue_arb.adjudications`: `a_venue` text, `a_id` text, `a_version` text, `b_venue` text, `b_id` text, `b_version` text, `prompt_version` text, `relation` text, `yes_maps_to` text, `confidence` real, `tail_risks` text, `model` text, `created_at` timestamp with time zone
@@ -57,6 +59,8 @@ flowchart LR
     venue-arb.stock_perp_candles(["venue-arb.stock_perp_candles"])
     venue-arb.stock_perp_weekend(["venue-arb.stock_perp_weekend"])
     venue-arb.stock_perp_oracle_check(["venue-arb.stock_perp_oracle_check"])
+    terminal-api(["terminal-api"])
+    terminal.brief(["terminal.brief"])
     venue-arb.catalog(["venue-arb.catalog"])
     venue-arb.match(["venue-arb.match"])
     venue_arb.book_levels_v2[("venue_arb.book_levels_v2")]
@@ -68,6 +72,7 @@ flowchart LR
     venue_arb.stock_perp_candles[("venue_arb.stock_perp_candles")]
     venue_arb.stock_perp_ctx[("venue_arb.stock_perp_ctx")]
     venue_arb.crypto_perp_ctx[("venue_arb.crypto_perp_ctx")]
+    venue_arb.macro_perp_ctx[("venue_arb.macro_perp_ctx")]
     venue_arb.stock_perp_refs[("venue_arb.stock_perp_refs")]
     venue_arb.stock_perp_edges[("venue_arb.stock_perp_edges")]
     venue_arb.stock_perp_oracle_check[("venue_arb.stock_perp_oracle_check")]
@@ -108,6 +113,9 @@ flowchart LR
     venue_arb.stock_perp_ctx --> venue-arb.stock_perp_score
     venue_arb.stock_perp_ctx --> venue-arb.stock_perp_weekend
     venue-arb.perps --> venue_arb.crypto_perp_ctx
+    venue-arb.perps --> venue_arb.macro_perp_ctx
+    venue_arb.macro_perp_ctx --> terminal-api
+    venue_arb.macro_perp_ctx --> terminal.brief
     venue-arb.perps --> venue_arb.stock_perp_refs
     venue_arb.stock_perp_refs --> venue-arb.stock_perp_oracle_check
     venue_arb.stock_perp_refs --> venue-arb.stock_perp_score

@@ -186,6 +186,29 @@ open_interest = "Float64"
 day_volume_usd = "Float64"
 growth_mode = "UInt8"
 
+[datasets."venue_arb.macro_perp_ctx"]
+engine = "clickhouse"
+producer = "venue-arb.perps"
+consumers = ["terminal-api", "terminal.brief"]
+description = "trade.xyz index, FX and commodity perp contexts each snapshot (mark, oracle, funding, open interest, day volume), the excluded names with no stock reference: the terminal's overnight and weekend macro marks"
+timestamp = "ts"
+cadence = "1m"
+freshness = "20m"
+volume_window = "1h"
+volume_floor = 100
+runbook = "../../../docs/runbooks/venue-arb.md#venue-arbperps"
+[datasets."venue_arb.macro_perp_ctx".columns]
+ts = "DateTime64(3, 'UTC')"
+symbol = "LowCardinality(String)"
+mark = "Float64"
+oracle = "Float64"
+mid = "Nullable(Float64)"
+funding_h = "Float64"
+premium = "Nullable(Float64)"
+open_interest = "Float64"
+day_volume_usd = "Float64"
+growth_mode = "UInt8"
+
 [datasets."venue_arb.stock_perp_refs"]
 engine = "clickhouse"
 producer = "venue-arb.perps"

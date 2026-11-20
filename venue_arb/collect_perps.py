@@ -1,7 +1,9 @@
 """Stock-perp snapshot collector. Run: secrets uv run python -m venue_arb.collect_perps
 
 Every tick: one Hyperliquid contexts call per labeled deployer (trade.xyz whole, other deployers' labeled names
-only), one book per perp (thread pool), one Schwab quotes call for the perps with a stock reference. tick() and flush() are plain functions (fetchers, loader and recorder injected) so tests need no stack
+only), one book per perp that wants one (wants_book), one Schwab quotes call for the perps with a stock reference.
+trade.xyz's live excluded perps (indexes, FX, commodities: no stock reference) come back in the same contexts call and
+go to macro_perp_ctx, contexts only. tick() and flush() are plain functions (fetchers, loader and recorder injected) so tests need no stack
 or network; qa and obs are imported lazily in run_forever.
 """
 
@@ -24,7 +26,7 @@ log = logging.getLogger("venue_arb.collect_perps")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 PIPELINE = f"{PIPELINE_PREFIX}_perps"
 TABLES = {"books": "venue_arb.stock_perp_books", "ctx": "venue_arb.stock_perp_ctx", "refs": "venue_arb.stock_perp_refs",
-          "crypto": "venue_arb.crypto_perp_ctx"}
+          "crypto": "venue_arb.crypto_perp_ctx", "macro": "venue_arb.macro_perp_ctx"}
 # The main venue's crypto perps (BTC, ETH, ...), contexts only, every CRYPTO_EVERY ticks: Hyperliquid keeps no public
 # open-interest history, so this is the forward record the parked OI-crowding signal needs (docs/deferred.md in
 # terminal; two years before a test). ponytail: 5-minute snapshots; a weekly signal needs no finer.
@@ -37,11 +39,14 @@ CONTRACTS = {
     "crypto": {"ts": "datetime", "symbol": "str", "mark": "float", "oracle": "float", "mid": "float",
                "funding_h": "float", "premium": "float", "open_interest": "float", "day_volume_usd": "float",
                "growth_mode": "int"},
+    "macro": {"ts": "datetime", "symbol": "str", "mark": "float", "oracle": "float", "mid": "float",
+              "funding_h": "float", "premium": "float", "open_interest": "float", "day_volume_usd": "float",
+              "growth_mode": "int"},
     "refs": {"ts": "datetime", "symbol": "str", "ref_kind": "str", "ref_symbol": "str", "bid": "float",
              "ask": "float", "bid_size": "float", "ask_size": "float", "last": "float", "quote_time": "datetime"},
 }
 NULLABLE = {"books": frozenset(), "ctx": frozenset({"mid", "premium"}), "refs": frozenset({"last"}),
-            "crypto": frozenset({"mid", "premium"})}
+            "crypto": frozenset({"mid", "premium"}), "macro": frozenset({"mid", "premium"})}
 ALERT_TOKEN_LEFT = timedelta(hours=48)  # error severity: the platform alerter pushes it to Telegram; two days to run the login
 
 
@@ -71,6 +76,17 @@ def snapshot_crypto(fetch, buf: dict[str, list[dict]], stats: dict, now: datetim
         log.warning("crypto contexts fetch failed error=%s", type(e).__name__)
 
 
+def wants_book(symbol: str, labels: dict) -> bool:
+    """Books for every trade.xyz perp and every pre-IPO label; another deployer's equity perp only when a trade.xyz
+    label quotes the same stock (io:NVDA beside xyz:NVDA), so one stock can be compared across two venues. The rest
+    (io:IONQ, io:GPRO) are contexts only."""
+    lab = labels.get(symbol)
+    if hyperliquid.dex_of(symbol) == hyperliquid.DEX or lab is None or lab.kind == "pre_ipo":
+        return True
+    return any(hyperliquid.dex_of(s) == hyperliquid.DEX and (o.ref_symbol, o.exchange) == (lab.ref_symbol, lab.exchange)
+               for s, o in labels.items())
+
+
 def _snapshot_refs(perps, labels, quotes, buf, stats, now) -> None:
     pairs = [(c.symbol, lab) for c in perps if (lab := label_or_none(c.symbol, labels)).ref_kind == "schwab"]
     if quotes is None or not pairs:
@@ -98,8 +114,8 @@ def _snapshot_refs(perps, labels, quotes, buf, stats, now) -> None:
 
 
 def tick(perps: list[PerpCtx] | None, labels: dict, fetch_ctxs, fetch_book, quotes, buf: dict[str, list[dict]],
-         stats: dict, now: datetime, workers: int = 8) -> list[PerpCtx]:
-    """Snapshot contexts, books and stock quotes into buf. `perps` is the previous catalog, reused when the contexts
+         stats: dict, now: datetime, workers: int = 8, excluded: frozenset[str] | set[str] = frozenset()) -> list[PerpCtx]:
+    """Snapshot contexts, books and stock quotes into buf; `excluded` live perps go to buf["macro"] (contexts only). `perps` is the previous catalog, reused when the contexts
     call fails; `quotes` is None when Schwab is not configured. stats[table] = [attempts, errors, empty]; a failed
     Schwab call counts in stats["schwab_fetch_errors"] instead (warn severity: the perp side does not depend on it);
     failures are logged and counted, never raised. Returns the catalog for the next tick."""
@@ -110,15 +126,19 @@ def tick(perps: list[PerpCtx] | None, labels: dict, fetch_ctxs, fetch_book, quot
         stats["ctx"][1] += 1
         log.warning("contexts fetch failed error=%s", type(e).__name__)
     else:
-        kept, unlabeled = catalog(ctxs, labels)
+        kept, unlabeled = catalog(ctxs, labels, excluded)
         by_symbol = {c.symbol: c for c in ctxs}
         perps = kept + [by_symbol[s] for s in unlabeled]
         stats["unlabeled"] = unlabeled
         buf["ctx"] += [_ctx_row(c, now) for c in perps]
+        if excluded:
+            stats["macro"][0] += 1
+            buf["macro"] += [_ctx_row(c, now) for c in ctxs if c.symbol in excluded and not c.delisted]
     perps = perps or []
+    booked = [c for c in perps if wants_book(c.symbol, labels)]
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = pool.map(partial(_book_rows, fetch_book, now), [c.symbol for c in perps])
-        for c, (rows, err) in zip(perps, results, strict=True):
+        results = pool.map(partial(_book_rows, fetch_book, now), [c.symbol for c in booked])
+        for c, (rows, err) in zip(booked, results, strict=True):
             stats["books"][0] += 1
             if err:
                 stats["books"][1] += 1
@@ -211,8 +231,8 @@ def run_forever(interval_s: int = SNAPSHOT_INTERVAL_S, flush_every: int = 5) -> 
     buf, n, perps, labels, excluded, cycles = {k: [] for k in TABLES}, 0, None, {}, set(), []
     stats = {**{k: [0, 0, 0] for k in TABLES}, "schwab_auth": 0, "schwab_fetch_errors": 0, "unlabeled": []}
 
-    def fetch_ctxs():
-        return [c for c in hyperliquid.fetch_ctxs_for(labels, post=post) if c.symbol not in excluded]
+    def fetch_ctxs():  # excluded perps included: tick() sends them to macro_perp_ctx, not to the stock tables
+        return hyperliquid.fetch_ctxs_for(labels, post=post)
 
     def loader_for(key):
         cols = list(CONTRACTS[key])
@@ -229,7 +249,7 @@ def run_forever(interval_s: int = SNAPSHOT_INTERVAL_S, flush_every: int = 5) -> 
                 labels, excluded = reload_labels((labels, excluded), hyperliquid.load_labels, hyperliquid.load_excluded)
             n += 1
             perps = tick(perps, labels, fetch_ctxs, partial(hyperliquid.fetch_book, post=post), quotes, buf, stats,
-                         datetime.now(UTC))
+                         datetime.now(UTC), excluded=excluded)
             if n % CRYPTO_EVERY == 1:
                 snapshot_crypto(partial(hyperliquid.fetch_ctxs, post, ""), buf, stats, datetime.now(UTC))
             cycles.append(time.monotonic() - started)

@@ -112,3 +112,15 @@ xyz:CBRS,schwab,CBRS,NASDAQ,USD,Cerebras,equity
 para:ANTH,none,,,USD,Anthropic (pre-IPO; Paragon per-share contract; private),pre_ipo
 io:ANTH,none,,,USD,Anthropic (pre-IPO; Entropy $1 = $1B market cap; private),pre_ipo
 io:OAI,none,,,USD,OpenAI (pre-IPO; Entropy $1 = $1B market cap; private),pre_ipo
+io:NVDA,schwab,NVDA,NASDAQ,USD,NVIDIA (Entropy; private),equity
+io:SNDK,schwab,SNDK,NASDAQ,USD,Sandisk (Entropy; private),equity
+io:NBIS,schwab,NBIS,NASDAQ,USD,Nebius Group (Entropy; private),equity
+io:SKHX,none,000660,KRX,KRW,SK hynix (Entropy; private),equity
+io:AAPL,schwab,AAPL,NASDAQ,USD,Apple (Entropy; private),equity
+io:EWY,schwab,EWY,NYSE Arca,USD,iShares MSCI South Korea ETF (Entropy; private),equity
+io:CRCL,schwab,CRCL,NYSE,USD,Circle Internet Group (Entropy; private),equity
+io:INTC,schwab,INTC,NASDAQ,USD,Intel (Entropy; private),equity
+io:META,schwab,META,NASDAQ,USD,Meta Platforms (Entropy; private),equity
+io:MU,schwab,MU,NASDAQ,USD,Micron Technology (Entropy; private),equity
+io:IONQ,schwab,IONQ,NYSE,USD,IonQ (Entropy; private),equity
+io:GPRO,schwab,GPRO,NASDAQ,USD,GoPro (Entropy; private),equity

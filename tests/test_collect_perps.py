@@ -41,9 +41,9 @@ QUOTES = {s: Quote(s, 99.8, 100.2, 100.0, 200.0, None, NOW - timedelta(seconds=3
 
 
 def fresh():
-    return {"books": [], "ctx": [], "refs": [], "crypto": []}, {"books": [0, 0, 0], "ctx": [0, 0, 0], "refs": [0, 0, 0],
-                                                                "crypto": [0, 0, 0], "schwab_auth": 0,
-                                                                "schwab_fetch_errors": 0, "unlabeled": []}
+    return ({"books": [], "ctx": [], "refs": [], "crypto": [], "macro": []},
+            {"books": [0, 0, 0], "ctx": [0, 0, 0], "refs": [0, 0, 0], "crypto": [0, 0, 0], "macro": [0, 0, 0],
+             "schwab_auth": 0, "schwab_fetch_errors": 0, "unlabeled": []})
 
 
 def test_tick_fills_three_buffers_and_quotes_once():
@@ -232,3 +232,35 @@ def test_crypto_snapshot_keeps_live_perps_and_counts_a_failure():
     cp.flush(buf, lambda key: (lambda rows: loaded.setdefault(key, rows)), lambda r: None, list, FAKE_CHECKS, stats,
              NOW - timedelta(days=1), NOW)
     assert len(loaded["crypto"]) == 2 and buf["crypto"] == []
+
+
+def test_excluded_perps_go_to_macro_contexts_only():
+    """This test would catch a macro perp in the stock tables (ctx, books, quotes), a delisted one in the macro record,
+    or an excluded name flagged as unlabeled."""
+    buf, stats = fresh()
+    books = []
+    ctxs = [*CTXS, ctx("xyz:SP500"), ctx("xyz:EUR"), ctx("xyz:YMTC", delisted=True)]
+    cp.tick(None, LABELS, lambda: ctxs, lambda s: books.append(s) or (NOW, BOOK), lambda syms: QUOTES, buf, stats, NOW,
+            excluded={"xyz:SP500", "xyz:EUR", "xyz:YMTC"})
+    assert [r["symbol"] for r in buf["macro"]] == ["xyz:SP500", "xyz:EUR"] and stats["macro"][0] == 1
+    assert set(buf["macro"][0]) == set(cp.CONTRACTS["macro"])
+    assert "xyz:SP500" not in {r["symbol"] for r in buf["ctx"]} | set(books)
+    assert stats["unlabeled"] == ["xyz:NEWCO"]
+    loaded = {}
+    cp.flush(buf, lambda key: (lambda rows: loaded.setdefault(key, rows)), lambda r: None, list, FAKE_CHECKS, stats,
+             NOW - timedelta(days=1), NOW)
+    assert len(loaded["macro"]) == 2 and buf["macro"] == []
+
+
+def test_other_deployer_books_only_with_a_trade_xyz_twin():
+    """This test would catch io books fetched for a stock trade.xyz does not list, or a pre-IPO book dropped."""
+    labels = {**LABELS, "io:NVDA": Label("io:NVDA", "schwab", "NVDA", "NASDAQ", "USD", "NVIDIA"),
+              "io:IONQ": Label("io:IONQ", "schwab", "IONQ", "NYSE", "USD", "IonQ"),
+              "io:OAI": Label("io:OAI", "none", None, "", "USD", "OpenAI", "pre_ipo")}
+    assert cp.wants_book("xyz:NVDA", labels) and cp.wants_book("io:NVDA", labels) and cp.wants_book("io:OAI", labels)
+    assert not cp.wants_book("io:IONQ", labels)
+    buf, stats = fresh()
+    books = []
+    cp.tick(None, labels, lambda: [ctx(s) for s in ("xyz:NVDA", "io:NVDA", "io:IONQ")],
+            lambda s: books.append(s) or (NOW, BOOK), None, buf, stats, NOW)
+    assert sorted(books) == ["io:NVDA", "xyz:NVDA"] and len(buf["ctx"]) == 3

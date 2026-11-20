@@ -434,9 +434,11 @@ def scope_episodes(rows: list[dict], scope: dict) -> list[dict]:
 
 
 def hidden() -> list[str]:
-    """The public hide-list: excluded() plus every pre_ipo label. A pre-IPO name's older scored rows (xyz:JIO carried
-    an NSE exchange before the kind column) stay in the private tables and reach no public query."""
-    return sorted(set(excluded()) | {s for s, lb in hyperliquid.load_labels().items() if lb.kind == "pre_ipo"})
+    """The public hide-list: excluded() plus every pre_ipo label and every label on a deployer other than trade.xyz
+    (io:NVDA is scored privately, never shown). A pre-IPO name's older scored rows (xyz:JIO carried an NSE exchange
+    before the kind column) stay in the private tables and reach no public query."""
+    return sorted(set(excluded()) | {s for s, lb in hyperliquid.load_labels().items()
+                                     if lb.kind == "pre_ipo" or hyperliquid.dex_of(s) != hyperliquid.DEX})
 
 
 def load_context(conn, ch, now: datetime) -> dict:
