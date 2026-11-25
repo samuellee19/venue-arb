@@ -227,3 +227,60 @@ def test_load_returns_summarize_kwargs():
     got = note.load(Conn(), Ch())
     assert set(got) == set(inspect.signature(note.summarize).parameters) - {"generated_at"}
     assert note.summarize(**got)["pairs"]["eligible"] == 0
+
+
+def edge_hours(rows: list[dict]) -> list[dict]:
+    """note.EDGE_HOURS_SQL in Python, over edge() rows."""
+    g: dict = {}
+    for r in rows:
+        g.setdefault((r["kalshi_id"], r["pm_id"], r["ts"].replace(minute=0, second=0, microsecond=0)), []).append(r)
+    return [{"kalshi_id": k, "pm_id": p, "hour": h, "n_rows": len(v), "snapshots": len({r["ts"] for r in v}),
+             "n_capacity_gt0": len({r["ts"] for r in v if r["capacity_usd"] > 0}),
+             "best_edge_max": max((r["best_edge"] for r in v if r["best_edge"] is not None), default=None),
+             "first_ts": min(r["ts"] for r in v), "last_ts": max(r["ts"] for r in v)} for (k, p, h), v in g.items()]
+
+
+def test_edge_hours_match_rows():
+    """The publisher's hourly read gives the research block the same executable numbers as every edges row."""
+    from venue_arb.report import research
+
+    rows = [edge(m=0, cap=200.0, best=0.02), edge(m=0, d="k_no_pm_yes", best=None), edge(m=1, best=None),
+            edge(m=1, d="k_no_pm_yes", best=None), edge(m=59, best=-0.01), edge(m=61, cap=5.0, best=0.004),
+            edge(m=61, d="k_no_pm_yes", best=0.03), edge("K-2", m=125, best=-0.02), edge("K-3", m=3, best=0.5)]
+    scope = {("K-1", "0xpm"): {"reason": None, "closed": False}, ("K-2", "0xpm"): {"reason": None, "closed": True},
+             ("K-3", "0xpm"): {"reason": "wrong/unsure review", "closed": False}}
+    args = ([pair()], [], rows, [episode()])
+    raw = note.summarize(*args, scope=scope)
+    hourly = note.summarize(*args[:2], [], args[3], scope=scope, edge_hours=edge_hours(rows))
+    a, b = raw["executable"], hourly["executable"]
+    assert a["snapshots"] == b["snapshots"] == 5 and b["n_capacity_gt0"] == 2 and b["rows"] == 8  # K-3 out of scope
+    assert {k: v for k, v in a.items() if k not in ("best_edge_p50", "episode_points", "series")} == \
+        {k: v for k, v in b.items() if k not in ("best_edge_p50", "episode_points", "series")}
+    assert b["best_edge_p50"] is None and b["episode_points"] == []
+    kw = {"review": None, "computed_at": T0}
+    assert research.from_summary(raw, **kw) == research.from_summary(hourly, **kw)
+
+
+def test_load_hourly_never_reads_edges_rows():
+    """hourly=True reads EDGE_HOURS_SQL, never the row-level EDGES_SQL (2.4M rows as dicts, ~4 GB on 2026-11-25)."""
+    class Cur:
+        description = ()
+
+        def fetchall(self):
+            return []
+
+    class Conn:
+        def execute(self, *a):
+            return Cur()
+
+    sqls = []
+
+    class Ch:
+        def query(self, sql):
+            sqls.append(sql)
+            return type("R", (), {"result_rows": []})()
+
+    got = note.load(Conn(), Ch(), hourly=True)
+    assert note.EDGES_SQL not in sqls and note.EDGE_HOURS_SQL in sqls
+    assert got["edge_rows"] == [] and got["edge_hours"] == []
+    assert note.summarize(**got)["executable"]["snapshots"] == 0

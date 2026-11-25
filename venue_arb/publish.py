@@ -694,7 +694,7 @@ def default_readers(db) -> dict:
         from venue_arb.report import note
 
         with db.pg() as conn:  # one connection for the whole load, closed on return
-            return note.load(conn, db.ch())
+            return note.load(conn, db.ch(), hourly=True)  # hourly: every edges row as a dict was ~4 GB (2026-11-25)
 
     def review_labels():
         from venue_arb.flows.review_cli import ALL_REVIEWS_SQL  # imports qa at module level

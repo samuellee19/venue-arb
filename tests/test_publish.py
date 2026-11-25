@@ -801,3 +801,33 @@ def test_prune_keeps_daily_rollups_longer_than_hour_files(tmp_path):
     gone = sorted(p.name for p in publish.prune_history(tmp_path, now))
     assert gone == sorted([f"pairs-{old:%Y%m%d%H}.parquet", f"daily-{stale:%Y%m%d}.parquet"])
     assert publish.DAILY_KEEP >= timedelta(days=180)
+
+
+def test_research_inputs_read_edges_hourly():
+    """The hourly research read once turned every venue_arb.edges row into a dict: 2.4M rows, ~4 GB RSS for ~5 min
+    an hour on 2026-11-25, +142k rows a day. The publisher's reader must take note.load's hourly aggregates."""
+    pytest.importorskip("qa")  # default_readers imports the flows (qa, prefect)
+    from contextlib import nullcontext
+
+    from venue_arb.report import note
+
+    sqls = []
+
+    class Cur:
+        description = ()
+
+        def fetchall(self):
+            return []
+
+    class Conn:
+        def execute(self, *a):
+            return Cur()
+
+    class Ch:
+        def query(self, sql, parameters=None):
+            sqls.append(sql)
+            return SimpleNamespace(result_rows=[])
+
+    db = SimpleNamespace(pg=lambda: nullcontext(Conn()), ch=Ch)
+    got = publish.default_readers(db)["research_inputs"]()
+    assert note.EDGES_SQL not in sqls and note.EDGE_HOURS_SQL in sqls and got["edge_rows"] == []

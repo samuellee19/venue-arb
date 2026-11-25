@@ -11,6 +11,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+from operator import itemgetter
 from pathlib import Path
 from statistics import mean, median
 
@@ -48,6 +49,16 @@ NEEDS_REVIEW: dict[str, dict[int, str]] = {}  # none now: every current pair is 
 SCREENED_SQL = ("SELECT ts, kalshi_id, pm_id, direction, net_gap_top FROM venue_arb.screened_v2 FINAL "
                 "WHERE k_price < 1")
 EDGES_SQL = "SELECT ts, kalshi_id, pm_id, direction, best_edge, capacity_usd FROM venue_arb.edges FINAL"
+# the publisher's hourly read (load(hourly=True)): EDGES_SQL reduced in ClickHouse to one row per pair and clock hour.
+# Every row-level read of the whole table, 2.4M rows and +142k a day on 2026-11-25, held ~4 GB of Python dicts in
+# the publisher for ~5 min an hour. A kalshi_id maps to one pm_id, so per-pair snapshots (both directions at one
+# ts) are exact and their sum over hours is _executable's snapshot count.
+EDGE_HOURS_SQL = """
+SELECT kalshi_id, pm_id, toStartOfHour(ts) AS hour, count() AS n_rows, uniqExact(ts) AS snapshots,
+       uniqExactIf(ts, capacity_usd > 0) AS n_capacity_gt0, max(best_edge) AS best_edge_max, min(ts) AS first_ts,
+       max(ts) AS last_ts
+FROM venue_arb.edges FINAL GROUP BY kalshi_id, pm_id, hour
+"""
 _OPPS = ("SELECT kalshi_id, pm_id, direction, start_ts, end_ts, snapshots, max_edge, median_capacity_usd, "
          "annualized, us_executable, transfer_cost_usd FROM venue_arb.opportunities ")
 OPPS_SQL = _OPPS + "WHERE source = 'pair'"
@@ -161,12 +172,6 @@ def _executable(edge_rows: list[dict], episodes: list[dict]) -> dict:
         b = [r["best_edge"] for r in v if r["best_edge"] is not None]
         if b:
             series[k].append((ts, max(b)))
-    dur = [(e["end_ts"] - e["start_ts"]).total_seconds() / 60 for e in episodes]
-    cap = [e["median_capacity_usd"] for e in episodes]
-    # ponytail: approximate and optimistic: profit ~ max_edge * contracts, contracts ~ capacity_usd / (1 - max_edge),
-    # i.e. the episode's best edge on all its median capacity. Store the episode's median avg_edge to tighten this.
-    net_ok = sum(e["max_edge"] * e["median_capacity_usd"] / (1 - e["max_edge"]) > e["transfer_cost_usd"]
-                 for e in episodes)
     in_ep = [(r["capacity_usd"], r["best_edge"]) for r in edge_rows for e in episodes
              if (r["kalshi_id"], r["pm_id"], r["direction"]) == (e["kalshi_id"], e["pm_id"], e["direction"])
              and e["start_ts"] <= r["ts"] <= e["end_ts"] and r["best_edge"] is not None]
@@ -182,11 +187,7 @@ def _executable(edge_rows: list[dict], episodes: list[dict]) -> dict:
         "n_capacity_gt0": with_cap,
         "share_capacity_gt0": _share(with_cap, len(snaps)),
         "best_edge_p50": _q(best, 50), "best_edge_max": max(best, default=None),
-        "episodes": len(episodes),
-        "duration_min_median": median(dur) if dur else None, "duration_min_max": max(dur, default=None),
-        "capacity_usd_median": median(cap) if cap else None, "capacity_usd_max": max(cap, default=None),
-        "annualized_median": median(e["annualized"] for e in episodes) if episodes else None,
-        "episodes_net_of_transfer": net_ok,
+        **_episode_stats(episodes),
         "per_pair": [{"kalshi_id": k, "snapshots": len(v),
                       "best_edge_max": max((r["best_edge"] for s in v for r in s if r["best_edge"] is not None),
                                            default=None),
@@ -194,6 +195,54 @@ def _executable(edge_rows: list[dict], episodes: list[dict]) -> dict:
                      for k, v in sorted(by_pair.items())],
         "series": dict(series),
         "episode_points": in_ep,
+    }
+
+
+def _episode_stats(episodes: list[dict]) -> dict:
+    dur = [(e["end_ts"] - e["start_ts"]).total_seconds() / 60 for e in episodes]
+    cap = [e["median_capacity_usd"] for e in episodes]
+    # ponytail: approximate and optimistic: profit ~ max_edge * contracts, contracts ~ capacity_usd / (1 - max_edge),
+    # i.e. the episode's best edge on all its median capacity. Store the episode's median avg_edge to tighten this.
+    net_ok = sum(e["max_edge"] * e["median_capacity_usd"] / (1 - e["max_edge"]) > e["transfer_cost_usd"]
+                 for e in episodes)
+    return {
+        "episodes": len(episodes),
+        "duration_min_median": median(dur) if dur else None, "duration_min_max": max(dur, default=None),
+        "capacity_usd_median": median(cap) if cap else None, "capacity_usd_max": max(cap, default=None),
+        "annualized_median": median(e["annualized"] for e in episodes) if episodes else None,
+        "episodes_net_of_transfer": net_ok,
+    }
+
+
+def _executable_hours(hours: list[dict], episodes: list[dict]) -> dict:
+    """_executable from EDGE_HOURS_SQL rows: the same keys and values except the two that need single rows,
+    best_edge_p50 (None) and episode_points ([]), and `series`, whose points are hourly maxima (what
+    research._exec_hourly reduces the per-snapshot series to). For the publisher; the note itself reads rows."""
+    snaps = sum(h["snapshots"] for h in hours)
+    with_cap = sum(h["n_capacity_gt0"] for h in hours)
+    series, by_pair = defaultdict(list), defaultdict(list)
+    for h in sorted(hours, key=itemgetter("hour")):
+        by_pair[h["kalshi_id"]].append(h)
+        if h["best_edge_max"] is not None:
+            series[h["kalshi_id"]].append((h["hour"], h["best_edge_max"]))
+    best = [h["best_edge_max"] for h in hours if h["best_edge_max"] is not None]
+    return {
+        "rows": sum(h["n_rows"] for h in hours),
+        "pairs": len(by_pair),
+        "snapshots": snaps,
+        "start": min((h["first_ts"] for h in hours), default=None),
+        "end": max((h["last_ts"] for h in hours), default=None),
+        "n_capacity_gt0": with_cap,
+        "share_capacity_gt0": _share(with_cap, snaps),
+        "best_edge_p50": None, "best_edge_max": max(best, default=None),
+        **_episode_stats(episodes),
+        "per_pair": [{"kalshi_id": k, "snapshots": sum(h["snapshots"] for h in v),
+                      "best_edge_max": max((h["best_edge_max"] for h in v if h["best_edge_max"] is not None),
+                                           default=None),
+                      "n_capacity_gt0": sum(h["n_capacity_gt0"] for h in v)}
+                     for k, v in sorted(by_pair.items())],
+        "series": dict(series),
+        "episode_points": [],
     }
 
 
@@ -290,15 +339,20 @@ def summarize(pairs: list[ExactPair], screened_rows: list[dict], edge_rows: list
               *, adjudications: dict | None = None, scope: dict | None = None,
               generated_at: datetime | None = None, ladder_rows: list[dict] | None = None,
               ladder_episodes: list[dict] | None = None, basis_rows: list | None = None,
-              admissible: list[dict] | None = None, ladder_hours: list[dict] | None = None) -> dict:
+              admissible: list[dict] | None = None, ladder_hours: list[dict] | None = None,
+              edge_hours: list[dict] | None = None) -> dict:
     """Pure. `adjudications`: {(kalshi_id, pm_id): {"tail_risks", "model", "prompt_version"}} for eligible pairs.
     `scope`: see `_scoped`; None keeps every row (no scope filter). Ladder tier (its own key, never scoped by the pair
     scope): `ladder_rows` LADDER_SQL rows, `ladder_episodes` source-'ladder' opportunities, `basis_rows`
-    (asset, diff, binance), `admissible` [{"hour", "checks"}] from ADMISSIBLE_SQL, `ladder_hours` LADDER_HOURS_SQL rows."""
+    (asset, diff, binance), `admissible` [{"hour", "checks"}] from ADMISSIBLE_SQL, `ladder_hours` LADDER_HOURS_SQL rows.
+    `edge_hours`: EDGE_HOURS_SQL rows; when given, the executable tier comes from them and `edge_rows` is ignored."""
     adj = adjudications or {}
     ek = {(p.kalshi_id, p.pm_id) for p in pairs}
     screened_rows, sc_scope = _scoped(screened_rows, scope, ek)
-    edge_rows, ex_scope = _scoped(edge_rows, scope, ek)
+    if edge_hours is not None:  # load(hourly=True): EDGE_HOURS_SQL rows stand in for edge_rows
+        edge_hours, ex_scope = _scoped(edge_hours, scope, ek)
+    else:
+        edge_rows, ex_scope = _scoped(edge_rows, scope, ek)
     episodes, _ = _scoped(episodes, scope, ek)
     reviewed = sum(p.reviewed for p in pairs)
     us = [e for e in episodes if e["us_executable"]]  # episodes already scoped above
@@ -312,7 +366,8 @@ def summarize(pairs: list[ExactPair], screened_rows: list[dict], edge_rows: list
                        **adj.get((p.kalshi_id, p.pm_id), {})} for p in sorted(pairs, key=lambda p: p.kalshi_id)],
         "fees": {"version": FEE_VERSION, "kalshi_rate": KALSHI_RATE, "transfer": TRANSFER},
         "screened": {**_screened(screened_rows), "scope": sc_scope},
-        "executable": {**_executable(edge_rows, episodes), "scope": ex_scope},
+        "executable": {**(_executable(edge_rows, episodes) if edge_hours is None else
+                          _executable_hours(edge_hours, episodes)), "scope": ex_scope},
         "jurisdiction": {
             "all_episodes": len(episodes),
             "us_episodes": len(us),
@@ -854,9 +909,10 @@ def render(summary: dict, out_dir: Path) -> Path:
     return path
 
 
-def load(conn, ch) -> dict:
+def load(conn, ch, *, hourly: bool = False) -> dict:
     """The DB half of the note: `conn` a Postgres connection, `ch` a ClickHouse client. Returns `summarize`'s
-    keyword inputs (everything but `generated_at`)."""
+    keyword inputs (everything but `generated_at`). hourly=True (the publisher, every hour) reads the executable tier
+    as EDGE_HOURS_SQL aggregates (`edge_hours`, `edge_rows` empty) instead of every edges row."""
     from venue_arb.exact import eligible
     from venue_arb.flows.exact_sql import load_eligible
 
@@ -876,8 +932,14 @@ def load(conn, ch) -> dict:
              for k, p, rel, bad, closed in conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION}).fetchall()}
     scr = [utc(dict(zip(("ts", "kalshi_id", "pm_id", "direction", "net_gap_top"), r, strict=True)))
            for r in ch.query(SCREENED_SQL).result_rows]
-    edges = [utc(dict(zip(("ts", "kalshi_id", "pm_id", "direction", "best_edge", "capacity_usd"), r, strict=True)))
-             for r in ch.query(EDGES_SQL).result_rows]
+    edges, edge_hours = [], None
+    if hourly:
+        hcols = ("kalshi_id", "pm_id", "hour", "n_rows", "snapshots", "n_capacity_gt0", "best_edge_max", "first_ts",
+                 "last_ts")
+        edge_hours = [utc(dict(zip(hcols, r, strict=True))) for r in ch.query(EDGE_HOURS_SQL).result_rows]
+    else:
+        edges = [utc(dict(zip(("ts", "kalshi_id", "pm_id", "direction", "best_edge", "capacity_usd"), r, strict=True)))
+                 for r in ch.query(EDGES_SQL).result_rows]
     lcols = ("asset", "instant", "k_id", "pm_id", "direction", "kind", "a", "b", "basis_up", "basis_down",
              "snapshots", "n_capacity_gt0", "best_edge_max", "first_ts", "last_ts")
     ladder = [utc(dict(zip(lcols, r, strict=True))) for r in ch.query(LADDER_SQL).result_rows]
@@ -890,7 +952,7 @@ def load(conn, ch) -> dict:
                   if (m := re.search(r"\[([^,]+),", detail or ""))]
     return {"pairs": pairs, "screened_rows": scr, "edge_rows": edges, "episodes": episodes, "adjudications": adj,
             "scope": scope, "ladder_rows": ladder, "ladder_episodes": lad_eps, "basis_rows": basis_rows,
-            "admissible": admissible, "ladder_hours": hours}
+            "admissible": admissible, "ladder_hours": hours, "edge_hours": edge_hours}
 
 
 def main(out_dir: Path = Path("reports")) -> Path:
