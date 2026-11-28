@@ -37,6 +37,9 @@ COLUMNS = ["ts", "venue", "symbol", "coin", "quote", "px_scale", "usd_per_quote"
            "funding_h", "premium", "open_interest", "day_volume_usd",
            "spread_bps"]
 MAX_DEV = 0.2  # a mark this far off Hyperliquid's (in HL units) is a ticker naming another coin, not a gap
+# venue symbols checked by hand to name another coin than HL's same ticker: skipped quietly, so the name_mismatch
+# warning is left for new collisions. PURR: OKX 7.81 vs HL 0.0809 on 2026-11-27 (HL's PURR is the Hyperliquid meme)
+OTHER_COIN = frozenset({"PURR-USDT-SWAP"})
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,8 @@ def rows(quotes: list[Quote], hl: dict[str, PerpCtx], ts: datetime) -> tuple[lis
     """(rows for the quotes that match a live HL coin, symbols dropped because their mark is over MAX_DEV off HL's)."""
     out, off = [], []
     for q in quotes:
+        if q.symbol in OTHER_COIN:
+            continue
         m = hl_coin(q.base, hl)
         if m is None or hl[m[0]].mark <= 0:
             continue

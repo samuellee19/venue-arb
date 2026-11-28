@@ -61,6 +61,7 @@ xyz:NOW,schwab,NOW,NYSE,USD,ServiceNow,equity
 xyz:NVDA,schwab,NVDA,NASDAQ,USD,NVIDIA,equity
 xyz:ORCL,schwab,ORCL,NYSE,USD,Oracle,equity
 xyz:OURA,none,,,USD,Oura (pre-IPO; Schwab: invalid symbol OURA until it lists),pre_ipo
+xyz:PANW,schwab,PANW,NASDAQ,USD,Palo Alto Networks,equity
 xyz:PLTR,schwab,PLTR,NASDAQ,USD,Palantir,equity
 xyz:PURRDAT,schwab,PURR,NASDAQ,USD,Hyperliquid Strategies,equity
 xyz:QCOM,schwab,QCOM,NASDAQ,USD,Qualcomm,equity
@@ -74,8 +75,10 @@ xyz:SNAP,schwab,SNAP,NYSE,USD,Snap,equity
 xyz:SNDK,schwab,SNDK,NASDAQ,USD,Sandisk,equity
 xyz:SNXX,schwab,SNXX,Cboe BZX,USD,Tradr 2X Long SNDK Daily ETF,equity
 xyz:SOXL,schwab,SOXL,NYSE Arca,USD,Direxion Daily Semiconductor Bull 3X,equity
+xyz:SOXS,schwab,SOXS,NYSE Arca,USD,Direxion Daily Semiconductor Bear 3X,equity
 xyz:STRC,schwab,STRC,NASDAQ,USD,Strategy Variable Rate Series A Perpetual Stretch Preferred,equity
 xyz:TLT,schwab,TLT,NASDAQ,USD,iShares 20+ Year Treasury Bond ETF,equity
+xyz:TQQQ,schwab,TQQQ,NASDAQ,USD,ProShares UltraPro QQQ,equity
 xyz:TSLA,schwab,TSLA,NASDAQ,USD,Tesla,equity
 xyz:TSM,schwab,TSM,NYSE,USD,Taiwan Semiconductor Manufacturing ADS,equity
 xyz:TTWO,schwab,TTWO,NASDAQ,USD,Take-Two Interactive,equity

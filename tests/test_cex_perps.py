@@ -40,6 +40,7 @@ def test_rows_normalize_to_usd_and_hl_units_and_drop_other_coins():
     assert pepe["coin"] == "kPEPE" and pepe["px_scale"] == 1000.0 and pepe["mid"] == pytest.approx(0.01)
     assert set(btc) == set(cex_perps.COLUMNS)
     (h,) = cex_perps.hl_rows(book, {"BTC"}, TS)
+    assert cex_perps.rows([q("PURR-USDT-SWAP", "PURR", "USDT", 7.8)], {"PURR": hl("PURR", 0.08)}, TS) == ([], [])
     assert h["venue"] == "hyperliquid" and h["index_px"] == 60_000.0 and h["open_interest"] == 600_000.0
 
 
