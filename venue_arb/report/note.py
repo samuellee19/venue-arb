@@ -777,7 +777,8 @@ def render(summary: dict, out_dir: Path) -> Path:
         "",
         (f"**Fees** (entries dated {s['fees']['version']}, sources in `docs/venues.md`). Kalshi taker: "
         f"`{s['fees']['kalshi_rate']} x C x P x (1-P)` times the series' `fee_multiplier` (read from the API), "
-        "rounded up to the cent; the 0.07 coefficient is secondhand (see Limits). Polymarket taker: "
+        "rounded up to the cent (Kalshi rounds to the centicent); the 0.07 coefficient is from Kalshi's fee schedule "
+        "effective 2026-07-07. Polymarket taker: "
         f"`C x rate x (P(1-P))^exponent` read from each market's own `feeSchedule` (here: {fee_pm}), no rounding."),
         "",
         (f"**Transfer cost** (an assumption, not a venue number): ${tr['fixed_usd']:.0f} fixed + "
@@ -859,8 +860,8 @@ def render(summary: dict, out_dir: Path) -> Path:
         "only undercount those."),
         (f"- The executable window is {hours:.1f} hours long. Zero or few episodes over hours says little about "
         "weeks; v1-final re-runs this after about four weeks of snapshots."),
-        ("- Kalshi's 0.07 taker coefficient is secondhand and unverified (the fee-schedule PDF could not be fetched; "
-        "`docs/venues.md`). Polymarket's fee rounding rule is unverified. Either could move edges by up to about "
+        ("- Kalshi's fee is rounded up to the cent, coarser than Kalshi's own centicent rounding (`docs/venues.md`), "
+        "and Polymarket's fee rounding rule is unverified. Either could move edges by up to about "
         "a cent per contract at mid prices, in the executable and ladder tiers alike."),
         ("- The screened tier charges Kalshi's fee on one contract, ceiled to the cent (at 50c: 0.07 x 0.25 = "
          "$0.0175, charged as $0.02), so screened net gaps can be understated by up to ~$0.01 per contract, the "

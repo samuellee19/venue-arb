@@ -2,7 +2,7 @@
 from math import ceil
 
 FEE_VERSION = "2026-10-22"  # date of the fee entries in docs/venues.md; stamped on every edge row
-KALSHI_RATE = 0.07  # secondhand, unverified: no Kalshi-owned page fetched states the coefficient (docs/venues.md)
+KALSHI_RATE = 0.07  # Kalshi fee schedule PDF, effective 2026-07-07; read 2026-12-03 (docs/venues.md)
 _KALSHI_QUADRATIC = {"quadratic", "quadratic_with_maker_fees"}
 
 # Assumption (2026-10-19), not a venue number: round-trip cost of moving capital between venues.

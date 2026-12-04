@@ -110,6 +110,18 @@ relying on a number: fees and geoblocks change. The terms of every venue, in one
 - Code (`bundle.market_url`): `https://kalshi.com/markets/{series_ticker}/market/{event_ticker}`, lower case, from
   `listings.raw["event"]`.
 
+### Fee schedule verified (2026-12-03)
+- Read Kalshi's fee schedule PDF (<https://kalshi.com/docs/kalshi-fee-schedule.pdf>, "Last updated and effective:
+  July 7, 2026"), saved by hand in a browser because scripted fetches still return HTTP 429. Quote: "fees = round
+  up(M x 0.07 x C x P x (1-P))", maker "fees = round up(M x 0.0175 x C x P x (1-P))", where M "is the multiplier for
+  each contract (default is 1 unless otherwise indicated)" for takers and "default is 0" for makers. "round up =
+  rounds up such that the fee + positionCost is rounded to a centicent". The 0.07 coefficient is now **verified**.
+- Non-standard table: `KXFEDDECISION` (Fed meeting) maker multiplier 1, taker multiplier 1, so Fed resting orders
+  pay maker fees. <https://kalshi.com/fee-schedule> (rendered in a browser) lists "No upcoming fee changes
+  scheduled", and `GET /series/fee_changes?series_ticker=KXFEDDECISION&show_historical=true` returns an empty list.
+- Code: `fees.kalshi_taker_fee` rounds up to the cent, which overstates the fee by under a cent per order against
+  Kalshi's centicent rule. Left as is; edges are taker-only, so maker fees are not modeled.
+
 ## Polymarket International
 
 ### Read endpoints and rate limits (2026-10-19)
@@ -134,6 +146,16 @@ relying on a number: fees and geoblocks change. The terms of every venue, in one
   "rate": 0.05, "takerOnly": true, "rebateRate": 0.25}`. This matches the Economics 0.05 rate and 25% maker rebate
   above. Code reads `rate` and `exponent` from the market's own `feeSchedule` (`listings.raw["market"]`) and charges
   `C x rate x (p(1-p))^exponent` with no rounding (rule unverified).
+
+### Fee rates (2026-12-03)
+- <https://docs.polymarket.com/trading/fees> now lists: Crypto BTC 5- and 15-minute up/down 0.05, other Crypto 0.01,
+  Sports 0.05, Finance 0.05, Tech 0.05, Politics elections 0.05, Politics excluding elections and geopolitics 0.01,
+  Economics 0.01, Culture 0.01, Weather 0.01, Mentions 0.01, Geopolitics 0, Combos 0.05, Other/General 0.05. Same
+  formula; makers are never charged. Rounding rule: still unverified.
+- Observed on Gamma: the open Fed markets ("Fed Decision in December?", "Fed Decision in January?") carry
+  `feeType: "economics_fees"`, `feeSchedule: {"exponent": 1, "rate": 0.01, "takerOnly": true, "rebateRate": 0.25}`.
+  Research note v1 (2026-10-22) recorded `rate: 0` for its pairs, so a re-run on today's markets nets slightly less.
+  Code reads each market's own `feeSchedule`, so no change is needed.
 
 ### Capital transfer assumption (2026-10-19)
 - Not a venue number. `fees.TRANSFER` assumes $10 fixed plus 10 bps per round trip (deposit/withdraw plus

@@ -33,9 +33,9 @@ METHOD: dict[str, str] = {
         "The page does not show either venue's quotes or order books, only numbers derived from them, such as net "
         "edge, fees and fillable size. Neither venue's data terms permit public display of its prices without "
         "written permission, so quotes from both venues are withheld. "
-        "Kalshi's taker fee coefficient is secondhand and unverified, because its fee schedule could "
-        "not be fetched, and Polymarket's fee rounding rule is unverified, so an edge could be off by up to about a "
-        "cent per contract."),
+        "Kalshi's fee is rounded up to the cent, coarser than the centicent Kalshi itself rounds to, and "
+        "Polymarket's fee rounding rule is unverified, so an edge could be off by up to about a cent per "
+        "contract."),
     "stock_perps": (
         "A stock perp is a perpetual future on one US-listed (or Korean) share, traded on Hyperliquid's trade.xyz "
         "markets. The reference is the venue's own oracle: while the stock's market is open it is an external feed "

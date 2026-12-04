@@ -89,8 +89,9 @@ date read, what it allows for read-only collection, display of derived figures, 
 decision taken). The posture, Sam's decision of 2026-10-27 and 2026-10-28, is non-commercial personal research: derived
 figures stay on the page, raw quotes are withheld (`DASHBOARD_SHOW_BOOKS = False`), nothing is redistributed, and
 written authorization from a venue is the route to anything more. Nothing derived from Schwab data leaves the OptiPlex
-(Schwab's agreement bars third-party use and derivative works). Kalshi's taker fee coefficient (0.07) is secondhand and
-unverified, as are the jurisdictions each venue admits; both are recorded with sources in `docs/venues.md`. A reading,
+(Schwab's agreement bars third-party use and derivative works). Kalshi's taker fee coefficient (0.07) is verified against
+Kalshi's fee schedule (effective 2026-07-07); the jurisdictions each venue admits are not. Both are recorded with
+sources in `docs/venues.md`. A reading,
 not legal advice.
 
 ## Architecture
