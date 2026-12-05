@@ -90,10 +90,13 @@ def match_flow(limit: int = 500) -> dict:
             # and adjudications_cover_candidates checks them, and an earlier run's pair can drop out of the neighbors
             cands = conn.execute("SELECT a_id, b_id, score, source FROM venue_arb.candidates "
                                  "WHERE a_id = ANY(%s) AND b_id = ANY(%s)", (list(kal), list(pmr))).fetchall()
-            # rule-decidable pairs count as done only when stored by a rule, so old LLM rows get replaced
+            # rule-decidable pairs count as done only when stored by a rule, so old LLM rows get replaced.
+            # Only pairs over live listings are ever looked up: reading every row (3.9M, 2026-12-05) peaked the run
+            # at 3.5 GB; this reads ~14k on the primary key.
             done = {(a, av, b, bv) for a, av, b, bv, model in conn.execute(
                 "SELECT a_id, a_version, b_id, b_version, model FROM venue_arb.adjudications "
-                "WHERE prompt_version = %s", (adjudicate.PROMPT_VERSION,)).fetchall()
+                "WHERE a_venue = 'kalshi' AND b_venue = 'polymarket' AND a_id = ANY(%s) AND b_id = ANY(%s) "
+                "AND prompt_version = %s", (list(kal), list(pmr), adjudicate.PROMPT_VERSION)).fetchall()
                 if model in rules.RULE_MODELS or not (a in kal and b in pmr and rules.decide(kal[a], pmr[b]))}
             pairs = unadjudicated(cands, kal, pmr, done, limit, free=lambda a, b: rules.decide(a, b) is not None)
             m = adjudicate.month_spend(conn)
