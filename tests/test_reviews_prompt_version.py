@@ -31,7 +31,8 @@ def test_v1_review_ignored_after_rejudge():
                 return [r["label"] for r in exact_sql.load_eligible(conn) if r["kalshi_id"] == "ZZTEST-K"]
 
             def scope_bad():
-                return [r[3] for r in conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION}).fetchall()
+                return [r[3] for r in conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION, "k": ["ZZTEST-K"],
+                                                                     "p": ["ZZTEST-P"]}).fetchall()
                         if r[0] == "ZZTEST-K"]
 
             # the v1 'wrong' review judged a different verdict: not applied, not shown as done, not counted

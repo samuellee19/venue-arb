@@ -443,17 +443,18 @@ def hidden() -> list[str]:
 
 def load_context(conn, ch, now: datetime) -> dict:
     """The slow-moving bundle parts, read every REFRESH_EVERY ticks: sparks, episodes, annotations, KPI inputs."""
-    from venue_arb.report.note import SCOPE_SQL  # lazily: keeps the report module (numpy) off the import path
+    from venue_arb.report.note import scope_rows  # lazily: keeps numpy off the import path
 
     start = _hour(now) - timedelta(hours=bundle.SPARK_HOURS - 1)
     ex = hidden()
     sparks = spark_series(ch.query(SPARKS_SQL, parameters={"start": start, "ex": ex}).result_rows, start)
+    ep_rows = _dicts(conn.execute(EPISODES_SQL))
     scope = {(k, p): {"exact": rel == "exact", "bad_review": bad}
-             for k, p, rel, bad, _closed in conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION}).fetchall()}
+             for k, p, rel, bad, _closed in scope_rows(conn, ep_rows)}
     episodes = [Episode(key=pair_key(r["kalshi_id"], r["pm_id"], r["direction"]), start=r["start_ts"],
                         end=r["end_ts"], max_edge_cents=round(100 * r["max_edge"], 4),
                         median_capacity_usd=r["median_capacity_usd"], transfer_cost_usd=r["transfer_cost_usd"])
-                for r in scope_episodes(_dicts(conn.execute(EPISODES_SQL)), scope)]
+                for r in scope_episodes(ep_rows, scope)]
     notes = gap_annotations(m for (m,) in ch.query(GAPS_SQL).result_rows)
     notes += [Annotation(kind="basis_change", at=_utc(t), until=None, key=None,
                          label=f"{asset} basis bound: up ${up:,.0f} / down ${down:,.0f}")

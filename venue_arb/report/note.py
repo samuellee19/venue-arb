@@ -96,10 +96,13 @@ WHERE r.pipeline = '{PIPELINE_PREFIX}_ladder_score' AND r.check_name = 'ladder_a
 # Tier scope (Ruling 11): pairs whose latest adjudication at the current prompt version (%(pv)s) is 'exact' and that
 # carry no wrong/unsure review made at that prompt version, whether or not they are open now (a closed pair's history
 # is still evidence). A review made against an older prompt's verdict judged a different verdict and is ignored.
+# %(k)s / %(p)s: the Kalshi and Polymarket ids of the rows the caller will look up (scope_rows). Every pair was 4.0M
+# rows, 83 s and ~2 GB in the hourly publisher (2026-12-06); a pair outside k x p is never looked up.
 SCOPE_SQL = """
 WITH latest AS (
   SELECT DISTINCT ON (a_id, b_id) a_id, b_id, relation FROM venue_arb.adjudications
   WHERE a_venue = 'kalshi' AND b_venue = 'polymarket' AND prompt_version = %(pv)s
+    AND a_id = ANY(%(k)s) AND b_id = ANY(%(p)s)
   ORDER BY a_id, b_id, created_at DESC),
 bad AS (SELECT DISTINCT a_id, b_id FROM venue_arb.reviews
   WHERE a_venue = 'kalshi' AND b_venue = 'polymarket' AND label IN ('wrong', 'unsure') AND prompt_version = %(pv)s)
@@ -111,6 +114,15 @@ FROM latest l LEFT JOIN bad b USING (a_id, b_id)
 LEFT JOIN venue_arb.listings k ON k.venue = 'kalshi' AND k.market_id = l.a_id
 LEFT JOIN venue_arb.listings p ON p.venue = 'polymarket' AND p.market_id = l.b_id
 """
+
+
+def scope_rows(conn, *row_lists) -> list[tuple]:
+    """SCOPE_SQL rows for the (kalshi_id, pm_id) pairs found in `row_lists` (dicts), the only pairs looked up."""
+    keys = {(r["kalshi_id"], r["pm_id"]) for rows in row_lists for r in rows or ()}
+    return conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION, "k": sorted({k for k, _ in keys}),
+                                    "p": sorted({p for _, p in keys})}).fetchall()
+
+
 # latest adjudication at the listings' current versions, as in flows/exact_sql.ELIGIBLE_SQL
 ADJ_SQL = """
 SELECT DISTINCT ON (k.market_id, p.market_id) k.market_id, p.market_id, a.tail_risks, a.prompt_version, a.model
@@ -928,9 +940,6 @@ def load(conn, ch, *, hourly: bool = False) -> dict:
     episodes = rows(conn.execute(OPPS_SQL))
     adj = {(k, p): {"tail_risks": t, "prompt_version": v, "model": m} for k, p, t, v, m in
            conn.execute(ADJ_SQL, {"k": [p.kalshi_id for p in pairs]}).fetchall()}
-    scope = {(k, p): {"reason": None if rel == "exact" and not bad else
-                      ("wrong/unsure review" if bad else f"latest {PROMPT_VERSION} relation '{rel}'"), "closed": closed}
-             for k, p, rel, bad, closed in conn.execute(SCOPE_SQL, {"pv": PROMPT_VERSION}).fetchall()}
     scr = [utc(dict(zip(("ts", "kalshi_id", "pm_id", "direction", "net_gap_top"), r, strict=True)))
            for r in ch.query(SCREENED_SQL).result_rows]
     edges, edge_hours = [], None
@@ -941,6 +950,9 @@ def load(conn, ch, *, hourly: bool = False) -> dict:
     else:
         edges = [utc(dict(zip(("ts", "kalshi_id", "pm_id", "direction", "best_edge", "capacity_usd"), r, strict=True)))
                  for r in ch.query(EDGES_SQL).result_rows]
+    scope = {(k, p): {"reason": None if rel == "exact" and not bad else
+                      ("wrong/unsure review" if bad else f"latest {PROMPT_VERSION} relation '{rel}'"), "closed": closed}
+             for k, p, rel, bad, closed in scope_rows(conn, scr, edge_hours, edges, episodes)}
     lcols = ("asset", "instant", "k_id", "pm_id", "direction", "kind", "a", "b", "basis_up", "basis_down",
              "snapshots", "n_capacity_gt0", "best_edge_max", "first_ts", "last_ts")
     ladder = [utc(dict(zip(lcols, r, strict=True))) for r in ch.query(LADDER_SQL).result_rows]

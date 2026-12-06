@@ -284,3 +284,17 @@ def test_load_hourly_never_reads_edges_rows():
     assert note.EDGES_SQL not in sqls and note.EDGE_HOURS_SQL in sqls
     assert got["edge_rows"] == [] and got["edge_hours"] == []
     assert note.summarize(**got)["executable"]["snapshots"] == 0
+
+
+def test_scope_rows_reads_only_the_looked_up_pairs():
+    """SCOPE_SQL gets the ids of the rows' pairs (None lists skipped), never an unfiltered read of every pair."""
+    seen = {}
+
+    class Conn:
+        def execute(self, sql, params):
+            assert sql == note.SCOPE_SQL and "ANY(%(k)s)" in sql
+            seen.update(params)
+            return type("Cur", (), {"fetchall": lambda self: []})()
+
+    note.scope_rows(Conn(), [{"kalshi_id": "K2", "pm_id": "P1"}], None, [{"kalshi_id": "K1", "pm_id": "P1"}])
+    assert seen["k"] == ["K1", "K2"] and seen["p"] == ["P1"]
