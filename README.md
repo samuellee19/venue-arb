@@ -1,5 +1,7 @@
 # venue-arb
 
+[![ci](https://github.com/samuellee19/venue-arb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samuellee19/venue-arb/actions/workflows/ci.yml?query=branch%3Amain)
+
 Cross-venue market matching and arbitrage research. When two venues price the same thing, is there money left after
 fees and depth, and for whom? venue-arb catalogs the venues, matches equivalent contracts with rules and an LLM
 adjudicator, snapshots order books every 60 seconds, scores the gap net of taker fees and fillable size, and publishes
