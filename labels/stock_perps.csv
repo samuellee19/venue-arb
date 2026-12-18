@@ -5,6 +5,7 @@ xyz:ACN,schwab,ACN,NYSE,USD,Accenture,equity
 xyz:AMAT,schwab,AMAT,NASDAQ,USD,Applied Materials,equity
 xyz:AMD,schwab,AMD,NASDAQ,USD,Advanced Micro Devices,equity
 xyz:AMZN,schwab,AMZN,NASDAQ,USD,Amazon,equity
+xyz:APP,schwab,APP,NASDAQ,USD,AppLovin,equity
 xyz:ARM,schwab,ARM,NASDAQ,USD,Arm Holdings,equity
 xyz:ASML,schwab,ASML,NASDAQ,USD,ASML Holding,equity
 xyz:AVGO,schwab,AVGO,NASDAQ,USD,Broadcom,equity
@@ -15,6 +16,7 @@ xyz:BIRD,schwab,BIRD,NASDAQ,USD,Smartbird,equity
 xyz:BMNR,schwab,BMNR,NYSE,USD,BitMine Immersion Technologies,equity
 xyz:BOT,schwab,BOT,NASDAQ,USD,RoboStrategy,equity
 xyz:BX,schwab,BX,NYSE,USD,Blackstone,equity
+xyz:COHR,schwab,COHR,NYSE,USD,Coherent,equity
 xyz:COIN,schwab,COIN,NASDAQ,USD,Coinbase,equity
 xyz:COST,schwab,COST,NASDAQ,USD,Costco,equity
 xyz:CRCL,schwab,CRCL,NYSE,USD,Circle Internet Group,equity
@@ -39,6 +41,7 @@ xyz:ICE,schwab,ICE,NYSE,USD,Intercontinental Exchange,equity
 xyz:INTC,schwab,INTC,NASDAQ,USD,Intel,equity
 xyz:IREN,schwab,IREN,NASDAQ,USD,IREN,equity
 xyz:KORU,schwab,KORU,NYSE Arca,USD,Direxion Daily MSCI South Korea Bull 3X,equity
+xyz:KRE,schwab,KRE,NYSE Arca,USD,SPDR S&P Regional Banking ETF,equity
 xyz:KSTR,schwab,KSTR,NYSE Arca,USD,KraneShares China Technology & Semiconductor STAR 50 Index ETF,equity
 xyz:LITE,schwab,LITE,NASDAQ,USD,Lumentum,equity
 xyz:LLY,schwab,LLY,NYSE,USD,Eli Lilly,equity
@@ -65,18 +68,22 @@ xyz:PANW,schwab,PANW,NASDAQ,USD,Palo Alto Networks,equity
 xyz:PLTR,schwab,PLTR,NASDAQ,USD,Palantir,equity
 xyz:PURRDAT,schwab,PURR,NASDAQ,USD,Hyperliquid Strategies,equity
 xyz:QCOM,schwab,QCOM,NASDAQ,USD,Qualcomm,equity
+xyz:RBLX,schwab,RBLX,NYSE,USD,Roblox,equity
 xyz:RDDT,schwab,RDDT,NYSE,USD,Reddit,equity
 xyz:RIVN,schwab,RIVN,NASDAQ,USD,Rivian,equity
 xyz:RKLB,schwab,RKLB,NASDAQ,USD,Rocket Lab,equity
 xyz:SHAZ,schwab,SHAZ,NASDAQ,USD,SharonAI,equity
 xyz:SKHY,schwab,SKHY,NASDAQ,USD,SK hynix ADS,equity
+xyz:SMCI,schwab,SMCI,NASDAQ,USD,Super Micro Computer,equity
 xyz:SMH,schwab,SMH,NASDAQ,USD,VanEck Semiconductor ETF,equity
 xyz:SNAP,schwab,SNAP,NYSE,USD,Snap,equity
 xyz:SNDK,schwab,SNDK,NASDAQ,USD,Sandisk,equity
+xyz:SNOW,schwab,SNOW,NYSE,USD,Snowflake,equity
 xyz:SNXX,schwab,SNXX,Cboe BZX,USD,Tradr 2X Long SNDK Daily ETF,equity
 xyz:SOXL,schwab,SOXL,NYSE Arca,USD,Direxion Daily Semiconductor Bull 3X,equity
 xyz:SOXS,schwab,SOXS,NYSE Arca,USD,Direxion Daily Semiconductor Bear 3X,equity
 xyz:STRC,schwab,STRC,NASDAQ,USD,Strategy Variable Rate Series A Perpetual Stretch Preferred,equity
+xyz:STX,schwab,STX,NASDAQ,USD,Seagate Technology,equity
 xyz:TLT,schwab,TLT,NASDAQ,USD,iShares 20+ Year Treasury Bond ETF,equity
 xyz:TQQQ,schwab,TQQQ,NASDAQ,USD,ProShares UltraPro QQQ,equity
 xyz:TSLA,schwab,TSLA,NASDAQ,USD,Tesla,equity
@@ -87,6 +94,7 @@ xyz:UMC,schwab,UMC,NYSE,USD,United Microelectronics ADS,equity
 xyz:URNM,schwab,URNM,NYSE Arca,USD,Sprott Uranium Miners ETF,equity
 xyz:USAR,schwab,USAR,NASDAQ,USD,USA Rare Earth,equity
 xyz:WDC,schwab,WDC,NASDAQ,USD,Western Digital,equity
+xyz:WULF,schwab,WULF,NASDAQ,USD,TeraWulf,equity
 xyz:XBI,schwab,XBI,NYSE Arca,USD,SPDR S&P Biotech ETF,equity
 xyz:XLE,schwab,XLE,NYSE Arca,USD,Energy Select Sector SPDR ETF,equity
 xyz:ZM,schwab,ZM,NASDAQ,USD,Zoom Communications,equity
