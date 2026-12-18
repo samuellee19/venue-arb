@@ -371,7 +371,7 @@ def test_research_seconds_warn(tmp_path):
     del state["live"]
     [res] = [r for r in publish._results(CHECKS, state, 60) if r.check == "research_seconds"]
     assert (res.passed, res.observed, res.severity) == (False, publish.RESEARCH_TIMEOUT_WARN_S + 1, "warn")
-    assert publish.RESEARCH_TIMEOUT_WARN_S == 30
+    assert publish.RESEARCH_TIMEOUT_WARN_S == publish.INTERVAL_S  # longer costs a live tick
 
 
 def test_research_bytes_warn(tmp_path, monkeypatch):
@@ -831,3 +831,24 @@ def test_research_inputs_read_edges_hourly():
     db = SimpleNamespace(pg=lambda: nullcontext(Conn()), ch=Ch)
     got = publish.default_readers(db)["research_inputs"]()
     assert note.EDGES_SQL not in sqls and note.EDGE_HOURS_SQL in sqls and got["edge_rows"] == []
+
+
+def test_stock_perp_inputs_reuses_a_given_sensitivity():
+    sqls = []
+
+    class CH:
+        def query(self, sql, parameters):
+            sqls.append(sql)
+            rows = {publish.SP_COUNTS_SQL: [(0, 0, None)], publish.SP_SHARE_SQL: [(None, 0)]}.get(sql, [])
+            return type("R", (), {"result_rows": rows})()
+
+    class Conn:
+        def execute(self, sql, params=None):
+            return type("C", (), {"description": [], "fetchone": lambda _s: (0,), "fetchall": lambda _s: []})()
+
+    given = {"episodes_base": 3}
+    assert publish.stock_perp_inputs(CH(), Conn(), {}, sensitivity=given)["sensitivity"] is given
+    assert publish.SP_EDGES_SQL not in sqls
+    publish.stock_perp_inputs(CH(), Conn(), {})
+    assert publish.SP_EDGES_SQL in sqls  # none given: the window is read and re-scored
+

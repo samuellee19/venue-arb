@@ -64,7 +64,7 @@ HISTORY_ROW_GROUP = 4096
 DAILY_KEEP = timedelta(days=180)
 HISTORY_LAG = timedelta(minutes=55)  # an hour is written once score (:40) and ladder_score (:50) have scored it
 GAP = timedelta(minutes=3)
-RESEARCH_TIMEOUT_WARN_S = 30  # the hourly research summary blocks one cycle; warn when it takes longer
+RESEARCH_TIMEOUT_WARN_S = INTERVAL_S  # the hourly research summary blocks the loop; warn when it costs a live tick
 RESEARCH_BYTES_WARN = 150_000  # research block JSON; exec_hourly grows ~1 point/hour (docs/going-public.md backlog)
 PUSH_TIMEOUT_S = 120  # rsync's --timeout covers stalled I/O, not a black-holed ssh connect
 OUT_DIR = Path("data/bundle")
@@ -599,9 +599,10 @@ def sensitivity_episodes(rows) -> dict[str, int]:
     return out | {"window_days": config.STOCK_PERP_SENSITIVITY_DAYS}
 
 
-def stock_perp_inputs(ch, conn, labels: dict, ex: list[str] = ()) -> dict:
+def stock_perp_inputs(ch, conn, labels: dict, ex: list[str] = (), sensitivity: dict | None = None) -> dict:
     """research.stock_perp_block's inputs from ClickHouse (`ch`) and Postgres (`conn`), `labels` = load_labels(),
-    `ex` = excluded() (filtered in SQL, the weekend rows here)."""
+    `ex` = excluded() (filtered in SQL, the weekend rows here). `sensitivity`: a sensitivity_episodes() result to reuse
+    instead of re-reading and re-scoring the window's edges (~40 s of the ~100 s summary on 2026-12-18)."""
     p = {"ex": list(ex)}
     q = lambda sql: ch.query(sql, parameters=p).result_rows
     names, snapshots, first = q(SP_COUNTS_SQL)[0]
@@ -613,7 +614,7 @@ def stock_perp_inputs(ch, conn, labels: dict, ex: list[str] = ()) -> dict:
             "snapshots": int(snapshots), "window_start": _utc(first) if snapshots else None,
             "episodes": conn.execute(SP_EPISODES_ALL_SQL, p).fetchone()[0],
             "share_hours": share if share_hours else None, "by_name": by_name,
-            "sensitivity": sensitivity_episodes(q(SP_EDGES_SQL)),
+            "sensitivity": sensitivity if sensitivity is not None else sensitivity_episodes(q(SP_EDGES_SQL)),
             "weekend_rows": [r for r in _dicts(conn.execute(SP_WEEKENDS_SQL)) if r["symbol"] not in p["ex"]]}
 
 
@@ -704,9 +705,15 @@ def default_readers(db) -> dict:
             rows = conn.execute(ALL_REVIEWS_SQL).fetchall()
         return [r[0] for r in rows], max((r[1] for r in rows), default=None)
 
+    sensitivity: dict[date, dict] = {}  # ponytail: recounted once a UTC day; a 14-day trailing count barely moves hourly
+
     def stock_perp_research():
+        day = datetime.now(UTC).date()
         with db.pg() as conn:
-            return stock_perp_inputs(db.ch(), conn, hyperliquid.load_labels(), hidden())
+            out = stock_perp_inputs(db.ch(), conn, hyperliquid.load_labels(), hidden(), sensitivity.get(day))
+        sensitivity.clear()
+        sensitivity[day] = out["sensitivity"]
+        return out
 
     def perps():
         return read_perps(db.ch())
